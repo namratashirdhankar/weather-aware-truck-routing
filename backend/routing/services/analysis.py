@@ -67,7 +67,7 @@ def analyze(trip, now, demo=False):
             coordinate, seconds = path.point(mile)
             eta = departure+timedelta(seconds=seconds)
             weather = weather_at(forecast,coordinate,eta)
-            risk = classify(**{"wind":weather["wind_mph"], "rain":weather["rain_in_hr"], "snow":weather["snow_in_hr"], "load":load}) if weather else None
+            risk = classify(weather["wind_mph"], weather["rain_in_hr"], weather["snow_in_hr"], load) if weather else None
             risks.append(risk)
             checkpoints.append({
                 "coordinate":coordinate, "distance_miles":mile, "eta":iso(eta),

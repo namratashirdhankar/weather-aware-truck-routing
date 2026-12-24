@@ -1,5 +1,4 @@
 from datetime import datetime, timezone, timedelta
-import re
 from rest_framework import serializers
 
 class LocationSerializer(serializers.Serializer):
