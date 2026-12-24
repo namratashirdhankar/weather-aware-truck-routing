@@ -129,9 +129,9 @@ npm test
 npm run build
 ```
 
-An optional Playwright browser smoke test is available in `scripts/smoke.py`. With both servers running in demo mode, install Playwright and Chromium, then run `python scripts/smoke.py`.
+Playwright browser regression tests are available in `scripts/smoke.py`. With both servers running in demo mode, install Playwright and Chromium, then run `python scripts/smoke.py`. Use `SMOKE_SCREENSHOTS=ui-screenshots` to capture desktop and mobile views. The test exercises API failure recovery, route selection, checkpoint details, forecast controls, weight and spacing changes, responsive layout and basemap outage handling.
 
-CI runs both suites and the frontend production build on each PR. The tests cover threshold boundaries, strict load thresholds, recommendation priority, no eligible route, geometry and ETA, missing weather, weather units and batching, and API validation. Live provider availability and actual route alternatives require a HERE key and network access.
+CI runs both unit suites, the frontend production build, and browser regression tests against the production-style demo app on each PR. Browser screenshots are uploaded as CI artifacts. The tests cover threshold boundaries, strict load thresholds, recommendation priority, no eligible route, geometry and ETA, missing weather, weather units and batching, and API validation. Live provider availability and actual route alternatives require a HERE key and network access.
 
 ## Deployment
 

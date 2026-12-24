@@ -13,14 +13,19 @@ const style:StyleSpecification={
   layers:[{id:'background',type:'background',paint:{'background-color':'#e6ede9'}},{id:'basemap',type:'raster',source:'basemap',paint:{'raster-opacity':.85}}],
 }
 function source(map:maplibregl.Map,id:string) { return map.getSource(id) as GeoJSONSource }
+function fitAnalysis(map:maplibregl.Map,analysis:Analysis,duration:number) {
+  const bounds=new maplibregl.LngLatBounds()
+  analysis.routes.forEach(r=>r.geometry.coordinates.forEach(c=>bounds.extend(c)))
+  if(!bounds.isEmpty())map.fitBounds(bounds,{padding:map.getContainer().clientWidth<480?45:65,maxZoom:13,duration})
+}
 export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint,onRoute}:{
   analysis:Analysis|null;selected:string|null;hour:number;heatmap:boolean;checkpoint:Checkpoint|null
   onCheckpoint:(routeId:string,cp:Checkpoint)=>void;onRoute:(routeId:string)=>void
 }) {
   const container=useRef<HTMLDivElement>(null)
   const map=useRef<maplibregl.Map|null>(null)
-  const callbacks=useRef({analysis,onCheckpoint,onRoute})
-  callbacks.current={analysis,onCheckpoint,onRoute}
+  const callbacks=useRef({analysis,checkpoint,onCheckpoint,onRoute})
+  callbacks.current={analysis,checkpoint,onCheckpoint,onRoute}
   const [ready,setReady]=useState(false)
   const [mapError,setMapError]=useState('')
   const [tileError,setTileError]=useState(false)
@@ -53,7 +58,12 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
         m.on('mouseenter',layer,()=>m.getCanvas().style.cursor='pointer')
         m.on('mouseleave',layer,()=>m.getCanvas().style.cursor='')
       }
-      m.on('click','route-lines',e=>{const id=e.features?.[0]?.properties?.routeId;if(typeof id==='string')callbacks.current.onRoute(id)})
+      m.on('click','route-lines',e=>{
+        // Checkpoint dots overlap route lines. Give their click handler priority.
+        if(m.queryRenderedFeatures(e.point,{layers:['checkpoint-circles']}).length)return
+        const id=e.features?.[0]?.properties?.routeId
+        if(typeof id==='string')callbacks.current.onRoute(id)
+      })
       m.on('click','checkpoint-circles',e=>{
         const prop=e.features?.[0]?.properties
         if(!prop)return
@@ -63,7 +73,16 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
       })
       setReady(true)
     })
-    const observer=new ResizeObserver(()=>m.resize());observer.observe(container.current)
+    let lastWidth=container.current.clientWidth
+    const observer=new ResizeObserver(()=>{
+      m.resize()
+      const width=container.current?.clientWidth??0
+      if(width!==lastWidth&&m.getSource('routes')&&callbacks.current.analysis&&!callbacks.current.checkpoint){
+        fitAnalysis(m,callbacks.current.analysis,0)
+      }
+      lastWidth=width
+    })
+    observer.observe(container.current)
     return()=>{observer.disconnect();markers.current.forEach(marker=>marker.remove());markers.current=[];m.remove();map.current=null}
   },[])
   useEffect(()=>{
@@ -75,22 +94,23 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
     source(m,'endpoints').setData({type:'FeatureCollection',features:[a?.origin,a?.destination].flatMap(l=>l?.coordinate?[{type:'Feature',geometry:{type:'Point',coordinates:l.coordinate},properties:{label:l.label}}]:[])})
     markers.current.forEach(marker=>marker.remove())
     markers.current=[]
-    ;[a?.origin,a?.destination].forEach((location,index)=>{
+    ;[a?.origin,a?.destination].forEach(location=>{
       if(!location?.coordinate)return
       const label=document.createElement('div')
       label.className='map-location-label'
       label.textContent=location.label.split(',')[0]
-      markers.current.push(new maplibregl.Marker({element:label,anchor:index===0?'right':'left',offset:index===0?[-12,0]:[12,0]}).setLngLat(location.coordinate).addTo(m))
+      markers.current.push(new maplibregl.Marker({element:label,anchor:'bottom',offset:[0,-13]}).setLngLat(location.coordinate).addTo(m))
     })
     if(a&&lines.features.length) {
-      const bounds=new maplibregl.LngLatBounds()
-      a.routes.forEach(r=>r.geometry.coordinates.forEach(c=>bounds.extend(c)))
-      m.fitBounds(bounds,{padding:60,maxZoom:13,duration:0})
+      fitAnalysis(m,a,0)
     }
   },[ready,analysis])
   useEffect(()=>{
     const m=map.current;if(!m||!ready)return
     const isSelected=['==',['get','routeId'],selected??''] as maplibregl.ExpressionSpecification
+    m.setLayoutProperty('route-lines','line-sort-key',['case',isSelected,1,0])
+    m.setLayoutProperty('route-outline','line-sort-key',['case',isSelected,1,0])
+    m.setLayoutProperty('checkpoint-circles','circle-sort-key',['case',isSelected,1,0])
     m.setPaintProperty('route-lines','line-width',['case',isSelected,6,3])
     m.setPaintProperty('route-lines','line-opacity',['case',isSelected,1,.6])
     m.setPaintProperty('route-outline','line-width',['case',isSelected,9,5])
@@ -112,9 +132,7 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
   function fitRoutes(){
     const m=map.current
     if(!m||!analysis)return
-    const bounds=new maplibregl.LngLatBounds()
-    analysis.routes.forEach(r=>r.geometry.coordinates.forEach(c=>bounds.extend(c)))
-    m.fitBounds(bounds,{padding:60,maxZoom:13,duration:350})
+    fitAnalysis(m,analysis,350)
   }
   return <div className="map-wrap"><div ref={container} className="map-canvas" aria-label="Interactive truck routing and weather map"/>
     {analysis&&ready&&<button type="button" className="map-fit" onClick={fitRoutes}>Fit routes</button>}
