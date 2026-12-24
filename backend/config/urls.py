@@ -8,3 +8,9 @@ def health(request):
     return Response({"status": "ok", "mode": settings.ROUTING_MODE})
 
 urlpatterns = [path("api/health/", health)]
+
+from routing.views import locations, route_analysis
+urlpatterns += [
+    path("api/geocode/", locations),
+    path("api/routes/analyze/", route_analysis),
+]
