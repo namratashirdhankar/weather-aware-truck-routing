@@ -23,6 +23,8 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
   callbacks.current={analysis,onCheckpoint,onRoute}
   const [ready,setReady]=useState(false)
   const [mapError,setMapError]=useState('')
+  const [tileError,setTileError]=useState(false)
+  const markers=useRef<maplibregl.Marker[]>([])
   useEffect(()=>{
     if(!container.current) return
     let m:maplibregl.Map
@@ -33,6 +35,7 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
       return
     }
     map.current=m
+    m.on('error',e=>{if('sourceId' in e&&e.sourceId==='basemap')setTileError(true)})
     m.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right')
     m.on('load',()=>{
       for(const id of ['weather','routes','checkpoints','endpoints']) m.addSource(id,{type:'geojson',data:empty})
@@ -61,7 +64,7 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
       setReady(true)
     })
     const observer=new ResizeObserver(()=>m.resize());observer.observe(container.current)
-    return()=>{observer.disconnect();m.remove();map.current=null}
+    return()=>{observer.disconnect();markers.current.forEach(marker=>marker.remove());markers.current=[];m.remove();map.current=null}
   },[])
   useEffect(()=>{
     const m=map.current;if(!m||!ready)return
@@ -70,6 +73,15 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
     const cps:FeatureCollection<Point>={type:'FeatureCollection',features:(a?.routes??[]).flatMap(r=>r.checkpoints.map((c,index)=>({type:'Feature',geometry:{type:'Point',coordinates:c.coordinate},properties:{routeId:r.id,index,risk:c.risk}})))}
     source(m,'routes').setData(lines);source(m,'checkpoints').setData(cps)
     source(m,'endpoints').setData({type:'FeatureCollection',features:[a?.origin,a?.destination].flatMap(l=>l?.coordinate?[{type:'Feature',geometry:{type:'Point',coordinates:l.coordinate},properties:{label:l.label}}]:[])})
+    markers.current.forEach(marker=>marker.remove())
+    markers.current=[]
+    ;[a?.origin,a?.destination].forEach((location,index)=>{
+      if(!location?.coordinate)return
+      const label=document.createElement('div')
+      label.className='map-location-label'
+      label.textContent=location.label.split(',')[0]
+      markers.current.push(new maplibregl.Marker({element:label,anchor:index===0?'right':'left',offset:index===0?[-12,0]:[12,0]}).setLngLat(location.coordinate).addTo(m))
+    })
     if(a&&lines.features.length) {
       const bounds=new maplibregl.LngLatBounds()
       a.routes.forEach(r=>r.geometry.coordinates.forEach(c=>bounds.extend(c)))
@@ -97,7 +109,16 @@ export function RouteMap({analysis,selected,hour,heatmap,checkpoint,onCheckpoint
   useEffect(()=>{
     if(checkpoint&&map.current&&ready) map.current.easeTo({center:checkpoint.coordinate,duration:350})
   },[checkpoint,ready])
+  function fitRoutes(){
+    const m=map.current
+    if(!m||!analysis)return
+    const bounds=new maplibregl.LngLatBounds()
+    analysis.routes.forEach(r=>r.geometry.coordinates.forEach(c=>bounds.extend(c)))
+    m.fitBounds(bounds,{padding:60,maxZoom:13,duration:350})
+  }
   return <div className="map-wrap"><div ref={container} className="map-canvas" aria-label="Interactive truck routing and weather map"/>
+    {analysis&&ready&&<button type="button" className="map-fit" onClick={fitRoutes}>Fit routes</button>}
     {mapError&&<div className="map-error">{mapError}</div>}
+    {tileError&&!mapError&&<div className="tile-warning">Basemap unavailable; route geometry and forecast remain visible.</div>}
   </div>
 }

@@ -1,6 +1,5 @@
 """Provider adapters. No API keys enter responses or logs."""
-from datetime import datetime, timezone
-from math import isfinite
+from hashlib import sha256
 import flexpolyline
 import requests
 from django.conf import settings
@@ -27,7 +26,7 @@ def here_key():
     return settings.HERE_API_KEY
 
 def geocode(query):
-    key = "geo:" + query.casefold().strip()
+    key = "geo:" + sha256(query.casefold().strip().encode()).hexdigest()
     saved = cache.get(key)
     if saved is not None:
         return saved

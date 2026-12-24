@@ -37,7 +37,7 @@ def forecasts(coordinates, now):
     day = floor_hour(now).date().isoformat()
     result, pending = {}, []
     for coord in keys:
-        saved = cache.get(f"weather:{day}:{coord}")
+        saved = cache.get(f"weather:{day}:{coord[0]},{coord[1]}")
         if saved is None:
             pending.append(coord)
         else:
@@ -58,7 +58,7 @@ def forecasts(coordinates, now):
             for coord, item in zip(batch, payload):
                 hours = parse_hourly(item)
                 result[coord] = hours
-                cache.set(f"weather:{day}:{coord}", hours, 900)
+                cache.set(f"weather:{day}:{coord[0]},{coord[1]}", hours, 900)
         except ProviderError:
             # Partial failures are explicitly represented as missing rather than low-risk.
             for coord in batch:

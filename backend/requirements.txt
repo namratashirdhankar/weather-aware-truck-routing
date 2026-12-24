@@ -4,3 +4,4 @@ django-cors-headers>=4.7,<5
 requests>=2.32,<3
 flexpolyline==0.1.0
 gunicorn>=23,<28
+whitenoise>=6.9,<7
